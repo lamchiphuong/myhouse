@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My House</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="My House">
+<meta property="og:description" content="Explore a 3D house and learn the words for the things in it.">
+<meta property="og:url" content="https://USERNAME.github.io/REPO/">
+<meta property="og:image" content="https://USERNAME.github.io/REPO/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:"Comic Sans MS","Chalkboard SE",sans-serif;background:#9fd4f5}
+canvas{display:block;touch-action:none}
+#word{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#fff;color:#1d3557;font-size:clamp(30px,7vw,56px);padding:4px 28px;border-radius:18px;border:4px solid #ffb703;display:none;white-space:nowrap;pointer-events:none}
+#bar{position:fixed;bottom:12px;left:0;right:0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+button,label{font:inherit;font-size:18px;padding:10px 18px;border-radius:14px;border:0;background:#1d3557;color:#fff;cursor:pointer}
+#bar>*{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:76px;font-size:13px;padding:8px 10px;border:3px solid #fff}
+#bar b{font-size:34px;line-height:1.2}
+#in{background:#2a9d4b}#out{background:#1d70b8}#reset{background:#e76f00}
+</style>
+</head>
+<body>
+<div id="word"></div>
+<div id="bar">
+<button id="in" aria-label="Go inside"><b>🚶➡️🏠</b>Go inside</button>
+<button id="out" aria-label="Go outside"><b>🏠➡️🌳</b>Go outside</button>
+<button id="reset" aria-label="Tidy up"><b>🧹✨</b>Tidy up</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(R.domElement);
+const S=new THREE.Scene();S.background=new THREE.Color(0x9fd4f5);
+const C=new THREE.PerspectiveCamera(50,1,.1,200);
+S.add(new THREE.HemisphereLight(0xffffff,0x776655,.75));
+const sun=new THREE.DirectionalLight(0xfff1d6,.65);sun.position.set(6,12,9);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18});sun.shadow.bias=-.0005;S.add(sun);
+
+/* textures drawn in code, so no image files are needed */
+function tex(rx,ry,draw){const c=document.createElement('canvas');c.width=c.height=256;draw(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t}
+function noise(g,base,n){g.fillStyle=base;g.fillRect(0,0,256,256);for(let i=0;i<n;i++){g.fillStyle=Math.random()<.5?'rgba(0,0,0,.08)':'rgba(255,255,255,.08)';g.fillRect(Math.random()*256,Math.random()*256,3,3)}}
+const M=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.75},o));
+const wood=tex(1,1,g=>{noise(g,'#b98552',1500);g.strokeStyle='rgba(70,35,10,.25)';for(let y=4;y<256;y+=14){g.beginPath();g.moveTo(0,y);g.bezierCurveTo(80,y+8,170,y-8,256,y);g.stroke()}});
+const floorT=tex(4,4,g=>{noise(g,'#c99a66',2500);g.fillStyle='#8a6038';for(let i=0;i<8;i++){g.fillRect(0,i*32,256,2);g.fillRect((i*97)%256,i*32,2,32)}});
+const roofT=tex(6,3,g=>{noise(g,'#b5473a',2000);g.fillStyle='#7d2b22';for(let r=0;r<8;r++){g.fillRect(0,r*32,256,4);for(let x=(r%2)*16;x<256;x+=32)g.fillRect(x,r*32,3,32)}});
+const grass=M(0xffffff,{map:tex(20,20,g=>noise(g,'#6aa84f',5000))});
+const wall=M(0xf6e3bd,{map:tex(1,1,g=>noise(g,'#ffffff',3000))});
+const oak=M(0xffffff,{map:wood}),white=M(0xffffff),metal=M(0xd4af37,{metalness:.7,roughness:.3});
+
+function box(p,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+function cyl(p,a,b,h,m,x,y,z){const o=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h,32),m);o.position.set(x,y,z);o.castShadow=true;p.add(o);return o}
+function ball(p,r,m,x,y,z){const o=new THREE.Mesh(new THREE.SphereGeometry(r,24,16),m);o.position.set(x,y,z);o.castShadow=true;p.add(o);return o}
+function group(name,x,y,z,parent){const g=new THREE.Group();g.position.set(x,y,z);if(name)g.userData.name=name;(parent||S).add(g);return g}
+
+/* house */
+box(S,60,.2,60,grass,0,-.15,0);
+box(S,10,.1,8,M(0xffffff,{map:floorT}),0,0,0);
+box(S,1.4,.08,1.6,M(0xbbbbbb),0,0,4.8);
+box(S,10,3.2,.2,wall,0,1.6,-4);box(S,.2,3.2,8,wall,-5,1.6,0);box(S,.2,3.2,8,wall,5,1.6,0);
+[[4.4,3.2,-2.8,1.6],[1.2,1,0,2.7],[1.4,3.2,1.3,1.6],[1.8,1,2.9,.5],[1.8,1,2.9,2.7],[1.2,3.2,4.4,1.6]].forEach(a=>box(S,a[0],a[1],.2,wall,a[2],a[3],4));
+
+const roof=group(null,0,3.2,0),rm=M(0xffffff,{map:roofT,side:2});
+[1,-1].forEach(s=>{const p=box(roof,10.6,.15,4.9,rm,0,1,s*2.15);p.rotation.x=s*.46});
+const tri=new THREE.Shape();tri.moveTo(-4,0);tri.lineTo(4,0);tri.lineTo(0,1.98);
+[-5,5].forEach(x=>{const t=new THREE.Mesh(new THREE.ShapeGeometry(tri),M(0xf6e3bd,{side:2}));t.rotation.y=Math.PI/2;t.position.x=x;roof.add(t)});
+box(roof,.6,1.4,.6,M(0x9c4a35),3,1.8,-1.5);
+
+const ceiling=box(S,10,.08,8,M(0xfffaf0,{emissive:0x333028}),0,3.22,0);ceiling.castShadow=false;ceiling.visible=false;
+
+/* door with frame */
+[-.65,.65].forEach(x=>box(S,.1,2.25,.3,white,x,1.12,4));box(S,1.4,.1,.3,white,0,2.25,4);
+const door=group('door',-.6,0,4);
+box(door,1.2,2.2,.1,oak,.6,1.1,0);
+[.6,1.55].forEach(y=>[.07,-.07].forEach(z=>box(door,.8,.65,.04,M(0x8a5a30,{map:wood}),.6,y,z)));
+[.11,-.11].forEach(z=>ball(door,.07,metal,1.05,1.05,z));
+
+/* window: two panes that swing outward */
+box(S,1.95,.1,.4,white,2.9,.98,4);box(S,1.95,.1,.3,white,2.9,2.22,4);
+[2,3.8].forEach(x=>box(S,.08,1.25,.3,white,x,1.6,4));
+const glass=M(0xbfe6ff,{transparent:true,opacity:.35,roughness:.05,metalness:.3});
+const panes=[1,-1].map(s=>{const g=group('window',s>0?2:3.8,1,4.02);box(g,.9,1.2,.02,glass,s*.45,.6,0).castShadow=false;
+[[.9,.08,.45,.04],[.9,.08,.45,1.16],[.08,1.2,.04,.6],[.08,1.2,.86,.6],[.9,.04,.45,.6]].forEach(a=>box(g,a[0],a[1],.07,white,s*a[2],a[3],0));
+ball(g,.04,metal,s*.8,.6,.08);g.userData.s=s;return g});
+
+/* toy box */
+const toy=group('toybox',-3.3,.05,-1),red=M(0xe63946);
+box(toy,1.3,.08,.8,red,0,.04,0);[-.36,.36].forEach(z=>box(toy,1.3,.65,.08,red,0,.38,z));[-.61,.61].forEach(x=>box(toy,.08,.65,.8,red,x,.38,0));
+const lid=group(null,0,.72,-.4,toy);box(lid,1.36,.1,.84,M(0xffb703),0,0,.4);ball(lid,.07,metal,0,.06,.78);
+ball(toy,.2,M(0x219ebc),-.25,.45,0);box(toy,.3,.3,.3,M(0x80b918),.25,.4,.1).rotation.y=.6;ball(toy,.14,M(0xfb8500),.15,.55,-.15);
+
+/* bookcase */
+const bc=group('bookcase',-1.5,.05,-3.4);
+box(bc,1.7,2.3,.06,oak,0,1.15,-.25);[-.85,.85].forEach(x=>box(bc,.08,2.3,.55,oak,x,1.15,0));
+[.06,.62,1.18,1.74,2.3].forEach(y=>box(bc,1.75,.07,.55,oak,0,y,0));
+const cols=[0xd62828,0x003f88,0x2a9d8f,0xf4a261,0x7b2cbf,0xffd60a];
+[.1,.66,1.22,1.78].forEach((y,r)=>{let x=-.76;for(let i=0;x<.6;i++){const w=.09+(i*7+r)%4*.025,h=.32+(i*5+r)%3*.05;box(bc,w,h,.38,M(cols[(i+r*2)%6]),x+w/2,y+h/2,0);x+=w+.015}});
+
+/* lamp */
+const lamp=group('lamp',2.8,.05,-2.8);
+cyl(lamp,.35,.4,.08,metal,0,.04,0);cyl(lamp,.035,.035,1.7,metal,0,.9,0);
+const shade=M(0xfff0b3,{side:2,emissive:0xffcc55,emissiveIntensity:.7});
+const sh=new THREE.Mesh(new THREE.CylinderGeometry(.28,.5,.55,32,1,true),shade);sh.position.y=1.85;lamp.add(sh);
+ball(lamp,.12,M(0xffffff,{emissive:0xffffaa}),0,1.75,0);
+const glow=new THREE.PointLight(0xffc66b,.9,7);glow.position.y=1.75;lamp.add(glow);
+
+/* mat */
+const mat=group('mat',0,.06,0);
+box(mat,2.6,.04,1.7,M(0xffffff,{map:tex(1,1,g=>{['#1d3557','#f1faee','#e63946','#457b9d','#ffb703','#1d3557'].forEach((c,i)=>{g.fillStyle=c;g.fillRect(i*14,i*14,256-i*28,256-i*28)});for(let i=0;i<2000;i++){g.fillStyle='rgba(0,0,0,.12)';g.fillRect(Math.random()*256,Math.random()*256,2,2)}}),roughness:1}),0,0,0);
+
+/* garden */
+const green=[0x3f8f3a,0x55a630,0x2f7d32].map(c=>M(c)),trunk=M(0x8b5a2b,{map:wood}),stone=M(0xc9c2b6),yellow=M(0xffd60a);
+for(let i=0;i<7;i++)cyl(S,.55,.55,.06,stone,(i%2)*.3-.15,-.01,6+i*1.2);
+[[-9,-3],[-10,4],[9,-5],[10,3],[-5,-9],[2,-10],[8,-11],[-13,-8],[14,-2],[-14,8]].forEach(([x,z],i)=>{const h=1.8+i%3*.4;cyl(S,.22,.35,h,trunk,x,h/2,z);
+[[0,.9,0,1.4],[-.8,.4,.2,.9],[.8,.5,-.2,1],[0,1.9,0,.9]].forEach(([a,b,c,r],j)=>ball(S,r,green[(i+j)%3],x+a,h+b,z+c));
+if(i%3===0)for(let k=0;k<7;k++)ball(S,.13,M(0xd62828),x+Math.sin(k*2.4)*1.25,h+.7+k%3*.3,z+Math.cos(k*2.4)*1.25)});
+[[-4.3,4.6],[4.4,4.6],[-5.6,2],[5.6,-2]].forEach(([x,z])=>{for(let j=0;j<3;j++)ball(S,.35,green[j],x+j*.3-.3,.2+(j===1)*.15,z)});
+const petals=[0xff4d6d,0xffffff,0xff9f1c,0x9d4edd,0xffd60a].map(c=>M(c));
+function flower(x,z,i){const h=.3+i%4*.07;cyl(S,.02,.02,h,green[2],x,h/2-.05,z);for(let k=0;k<5;k++)ball(S,.07,petals[i%5],x+Math.cos(k*1.26)*.09,h,z+Math.sin(k*1.26)*.09);ball(S,.055,i%5===4?trunk:yellow,x,h+.04,z)}
+for(let i=0;i<22;i++){const side=i%2?1:-1,n=i>>1;flower(side*(1.3+n%6*.5),4.7+(n>5)*.5,i);flower(side*(1.5+n%3*.35),6.5+n*.55,i+2)}
+const blade=new THREE.InstancedMesh(new THREE.ConeGeometry(.05,.28,4),M(0x5c9e3a),2500),d=new THREE.Object3D();
+for(let i=0;i<2500;i++){let x,z;do{x=Math.random()*40-20;z=Math.random()*40-20}while((Math.abs(x)<5.3&&z>-4.3&&z<5.8)||(Math.abs(x)<.8&&z>0&&z<14));d.position.set(x,.06,z);d.rotation.set(Math.random()*.4-.2,0,Math.random()*.4-.2);d.updateMatrix();blade.setMatrixAt(i,d.matrix)}
+S.add(blade);
+for(let x=-16;x<=16;x+=.8){[-15,15].forEach(z=>{if(z<0||Math.abs(x)>1.5)box(S,.18,.9,.08,white,x,.4,z)})}
+[-15,15].forEach(z=>{if(z<0)box(S,32,.1,.05,white,0,.55,z);else[-1,1].forEach(k=>box(S,14.4,.1,.05,white,k*8.8,.55,z))});
+ball(S,2,new THREE.MeshBasicMaterial({color:0xffe14d}),-18,17,-30);
+[[-6,12,-22],[9,14,-26],[20,11,-18]].forEach(([x,y,z])=>[[0,0,1.6],[1.6,-.2,1.2],[-1.6,-.3,1.1]].forEach(([a,b,r])=>ball(S,r,new THREE.MeshBasicMaterial({color:0xffffff}),x+a,y+b,z).castShadow=false));
+
+/* half sizes used to keep things inside the walls */
+const movable={toybox:[toy,.7,.45],bookcase:[bc,.9,.3],lamp:[lamp,.5,.5],mat:[mat,1.3,.85]};
+for(const k in movable)movable[k].push(movable[k][0].position.clone());
+
+/* sounds: the mp3 files sit in the same folder as this page */
+const label=document.getElementById('word');let timer,current;
+function say(name){
+const text=name==='toybox'?'toy box':name;label.textContent=text;label.style.display='block';
+clearTimeout(timer);timer=setTimeout(()=>label.style.display='none',2500);
+if(current)current.pause();if(window.speechSynthesis)speechSynthesis.cancel();
+const list=name==='toybox'?['toybox.mp3','toy%20box.mp3']:[name+'.mp3'];
+(function play(i){const a=current=new Audio(list[i]);
+a.play().catch(err=>{if(err.name==='AbortError'||current!==a)return;
+if(i+1<list.length)play(i+1);else if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.8;speechSynthesis.speak(u)}})})(0)}
+
+/* camera */
+let inside=false,yaw=0,pitch=1.2,dist=17,doorOpen=false,winOpen=false,lidOpen=false;
+const look=new THREE.Vector3(0,1.6,0),look2=new THREE.Vector3(),pos=new THREE.Vector3();
+function goal(){if(inside){pos.set(-Math.sin(yaw)*3.3,2.7,Math.cos(yaw)*3.1);look2.set(Math.sin(yaw),.8,-Math.cos(yaw))}
+else{pos.set(Math.sin(yaw)*Math.sin(pitch)*dist,1.6+Math.cos(pitch)*dist,Math.cos(yaw)*Math.sin(pitch)*dist);look2.set(0,1.6,0)}}
+let walking=0;
+document.getElementById('in').onclick=()=>{if(inside)return;if(!doorOpen){doorOpen=true;say('door')}yaw=0;walking=performance.now()+1600};
+document.getElementById('out').onclick=()=>{inside=false;walking=0;yaw=0;pitch=1.2;size()};
+document.getElementById('reset').onclick=()=>{for(const k in movable)movable[k][0].position.copy(movable[k][3]);doorOpen=winOpen=lidOpen=false};
+
+/* touch and mouse */
+const ray=new THREE.Raycaster(),m=new THREE.Vector2(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3(),off=new THREE.Vector3(),pts=new Map();
+let drag=null,name=null,moved=0,pinch=0;
+const aim=e=>{m.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(m,C)};
+const el=R.domElement;
+el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size>1){drag=name=null;moved=99;pinch=0;return}
+moved=0;aim(e);const h=ray.intersectObjects(S.children,true)[0];let o=h&&h.object;while(o&&!o.userData.name)o=o.parent;name=o?o.userData.name:null;
+drag=movable[name]||null;if(drag){plane.constant=-h.point.y;off.copy(drag[0].position).sub(h.point);say(name)}};
+el.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];pts.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)dist=THREE.MathUtils.clamp(dist*pinch/d,8,30);pinch=d;return}
+if(drag){aim(e);if(ray.ray.intersectPlane(plane,hit)){hit.add(off);drag[0].position.x=THREE.MathUtils.clamp(hit.x,-4.88+drag[1],4.88-drag[1]);drag[0].position.z=THREE.MathUtils.clamp(hit.z,-3.88+drag[2],3.88-drag[2])}}
+else if(moved>8){yaw+=dx*.006;if(!inside)pitch=THREE.MathUtils.clamp(pitch-dy*.005,.25,1.5)}};
+el.onpointerup=el.onpointercancel=e=>{pts.delete(e.pointerId);
+if(e.type==='pointerup'&&name){
+if(drag&&moved>8)say(name);
+else if(moved<=8){if(name==='door'){doorOpen=!doorOpen;say(name)}if(name==='window'){winOpen=!winOpen;say(name)}if(name==='toybox')lidOpen=!lidOpen;
+if(name==='lamp'){glow.visible=!glow.visible;shade.emissiveIntensity=glow.visible?.7:0}}}
+drag=name=null};
+el.onwheel=e=>{dist=THREE.MathUtils.clamp(dist+e.deltaY*.01,8,30)};
+
+function size(){R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.fov=C.aspect<1?(inside?80:65):(inside?65:45);C.updateProjectionMatrix()}
+onresize=size;size();dist=innerWidth<innerHeight?21:16;goal();C.position.copy(pos);
+const ease=(o,k,v)=>o[k]+=(v-o[k])*.1;
+R.setAnimationLoop(()=>{
+goal();
+if(walking){const left=walking-performance.now();if(left>800)pos.set(0,1.7,8),look2.set(0,1.4,0);else if(left>0)pos.set(0,1.6,3),look2.set(0,1,-2);else{walking=0;inside=true;size();goal()}}
+C.position.lerp(pos,.07);look.lerp(look2,.07);C.lookAt(look);
+roof.visible=inside||pitch>.8;ceiling.visible=inside;
+roof.children.forEach(o=>o.castShadow=!inside);
+ease(door.rotation,'y',doorOpen?1.9:0);
+panes.forEach(p=>ease(p.rotation,'y',winOpen?-p.userData.s*1.9:0));
+ease(lid.rotation,'x',lidOpen?-1.8:0);
+R.render(S,C)});
+</script>
+</body>
+</html>
